@@ -119,10 +119,9 @@ class WindowStateKeeper(QObject):
 
         app = QGuiApplication.instance()
         if app is not None:
-            self._link(app.screenAdded, self._screen_added)
-            self._link(app.screenRemoved, self._screen_removed)
-            if hasattr(app, "primaryScreenChanged"):
-                self._link(app.primaryScreenChanged, self._schedule_fix)
+            self._link(app, "screenAdded", self._screen_added)
+            self._link(app, "screenRemoved", self._screen_removed)
+            self._link(app, "primaryScreenChanged", self._schedule_fix)
         for screen in _screens():
             self._watch_screen(screen)
 
@@ -130,10 +129,10 @@ class WindowStateKeeper(QObject):
         widget.installEventFilter(self)
 
     # ------------------------------------------------------------------ signals
-    def _link(self, signal, slot):
+    def _link(self, sender, name, slot):
         try:
-            signal.connect(slot)
-            self._connections.append((signal, slot))
+            getattr(sender, name).connect(slot)
+            self._connections.append((sender, name, slot))
         except Exception:
             pass
 
@@ -143,9 +142,7 @@ class WindowStateKeeper(QObject):
             return
         self._watched_screens.add(key)
         for name in ("geometryChanged", "availableGeometryChanged", "logicalDotsPerInchChanged"):
-            signal = getattr(screen, name, None)
-            if signal is not None:
-                self._link(signal, self._schedule_fix)
+            self._link(screen, name, self._schedule_fix)
 
     def _screen_added(self, screen):
         self._watch_screen(screen)
@@ -153,7 +150,7 @@ class WindowStateKeeper(QObject):
 
     def _screen_removed(self, screen):
         self._watched_screens.discard(id(screen))
-        self._connections = [(s, f) for s, f in self._connections if getattr(s, "__self__", None) is not screen]
+        self._connections = [c for c in self._connections if c[0] is not screen]
         self._schedule_fix()
 
     def _schedule_fix(self, *args):
@@ -164,9 +161,11 @@ class WindowStateKeeper(QObject):
         self._active = False
         self._save_timer.stop()
         self._fix_timer.stop()
-        for signal, slot in self._connections:
+        for sender, name, slot in self._connections:
             try:
-                signal.disconnect(slot)
+                # getattr raises when the sender is gone (monitor unplugged);
+                # disconnecting a kept signal of it can crash QGIS.
+                getattr(sender, name).disconnect(slot)
             except Exception:
                 pass
         self._connections = []

@@ -302,7 +302,7 @@ class LayerThemeManagerDialog(QDialog):
 
         try:
             QApplication.clipboard().dataChanged.connect(self._update_paste_action)
-            self._connections.append((QApplication.clipboard().dataChanged, self._update_paste_action))
+            self._connections.append((QApplication.clipboard(), "dataChanged", self._update_paste_action))
         except Exception:
             pass
 
@@ -409,27 +409,27 @@ class LayerThemeManagerDialog(QDialog):
     # ================================================================== project signals
     @staticmethod
     def _disconnect(connections):
-        for signal, slot in connections:
+        for sender, name, slot in connections:
             try:
-                signal.disconnect(slot)
+                # Look the signal up again: this raises when QGIS has deleted the
+                # sender, while disconnecting a kept signal of it can crash QGIS.
+                getattr(sender, name).disconnect(slot)
             except Exception:
                 pass
         del connections[:]
 
     @staticmethod
-    def _link(connections, signal, slot):
+    def _link(connections, sender, name, slot):
         try:
-            signal.connect(slot)
-            connections.append((signal, slot))
+            getattr(sender, name).connect(slot)
+            connections.append((sender, name, slot))
         except Exception:
             pass
 
     def _connect_project_signals(self):
         prj = QgsProject.instance()
         for name in ("cleared", "readProject", "mapThemeCollectionChanged"):
-            signal = getattr(prj, name, None)
-            if signal is not None:
-                self._link(self._connections, signal, self._project_changed)
+            self._link(self._connections, prj, name, self._project_changed)
         self._connect_collection_signals()
 
     def _connect_collection_signals(self):
@@ -437,19 +437,13 @@ class LayerThemeManagerDialog(QDialog):
         prj = QgsProject.instance()
         coll = prj.mapThemeCollection()
         for name in ("mapThemesChanged", "mapThemeChanged", "mapThemeRenamed"):
-            signal = getattr(coll, name, None)
-            if signal is not None:
-                self._link(self._project_connections, signal, self._schedule_refresh)
+            self._link(self._project_connections, coll, name, self._schedule_refresh)
         for name in ("layersAdded", "layersRemoved"):
-            self._link(self._project_connections, getattr(prj, name), self._schedule_refresh)
+            self._link(self._project_connections, prj, name, self._schedule_refresh)
         root = prj.layerTreeRoot()
         for name in ("addedChildren", "removedChildren", "nameChanged"):
-            signal = getattr(root, name, None)
-            if signal is not None:
-                self._link(self._project_connections, signal, self._schedule_refresh)
-        signal = getattr(root, "visibilityChanged", None)
-        if signal is not None:
-            self._link(self._project_connections, signal, self._schedule_active)
+            self._link(self._project_connections, root, name, self._schedule_refresh)
+        self._link(self._project_connections, root, "visibilityChanged", self._schedule_active)
 
     def _project_changed(self, *args):
         self._connect_collection_signals()
@@ -609,7 +603,7 @@ class LayerThemeManagerDialog(QDialog):
                 table.setRowHidden(row, hidden)
         finally:
             table.setUpdatesEnabled(True)
-        self._update_status()
+        self._selection_changed()
 
     def _layer_search_toggled(self, value):
         self.settings.setValue(self._key("search_layers"), value)
@@ -652,8 +646,11 @@ class LayerThemeManagerDialog(QDialog):
         self._selection_changed()
 
     def selected_names(self):
+        """Selected themes; rows hidden by the filter don't count."""
         names = []
         for index in self.table.selectionModel().selectedRows(COL_NAME):
+            if self.table.isRowHidden(index.row()):
+                continue
             item = self.table.item(index.row(), COL_NAME)
             if item is not None:
                 names.append(item.data(NAME_ROLE))
@@ -676,7 +673,7 @@ class LayerThemeManagerDialog(QDialog):
     def _update_status(self):
         total = self.table.rowCount()
         shown = len(self._visible_rows()) if self.filter_edit.text().strip() else total
-        selected = len(self.table.selectionModel().selectedRows(COL_NAME))
+        selected = len(self.selected_names())
         parts = ["{0} theme(s)".format(total)]
         if shown != total:
             parts.append("{0} shown".format(shown))

@@ -1,3 +1,5 @@
+import re
+
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtGui import QBrush, QColor
 from qgis.PyQt.QtWidgets import (
@@ -27,19 +29,7 @@ def plan_renames(names, existing, find="", replace="", prefix="", suffix="", cas
             if case_sensitive:
                 new = new.replace(find, replace)
             else:
-                lower = new.lower()
-                needle = find.lower()
-                out = []
-                pos = 0
-                while True:
-                    hit = lower.find(needle, pos)
-                    if hit < 0:
-                        out.append(new[pos:])
-                        break
-                    out.append(new[pos:hit])
-                    out.append(replace)
-                    pos = hit + len(find)
-                new = "".join(out)
+                new = re.sub(re.escape(find), lambda match: replace, new, flags=re.IGNORECASE)
         new = "{0}{1}{2}".format(prefix, new, suffix).strip()
         note = ""
         if not new:

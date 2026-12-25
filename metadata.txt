@@ -1,8 +1,10 @@
 [general]
 name=Layer Theme Manager
 description=Manage QGIS layer/map themes with rename, duplicate, edit, import, export, clipboard, and batch tools.
-version=1.1.0
+version=1.1.1
 qgisMinimumVersion=3.0
+qgisMaximumVersion=4.99
+supportsQt6=True
 author=danzig666
 email=
 about=Fast manager for the map themes of the current QGIS project: create, activate, edit, rename, duplicate, batch rename, delete, import/export and copy/paste themes. Marks the theme that matches the current map, searches by theme or layer name and remembers its window size and position across monitor and resolution changes.
@@ -13,5 +15,6 @@ homepage=https://github.com/danzig666/qgis-layer-theme-manager
 icon=icon.svg
 experimental=False
 deprecated=False
-changelog=1.1.0 Much faster theme list and editor, auto refresh, current-theme marker, layer-name search, batch rename with preview, monitor-aware window state, keyboard shortcuts and context menu.
+changelog=1.1.1 Can be installed in QGIS 4. Fixed a QGIS crash when a project is opened after the window was used; layers unticked in Edit Theme stay hidden; Edit Theme no longer switches off untouched groups; themes hidden by the search are no longer updated or deleted by accident.
+ 1.1.0 Much faster theme list and editor, auto refresh, current-theme marker, layer-name search, batch rename with preview, monitor-aware window state, keyboard shortcuts and context menu.
 tags=layers,themes,map themes,visibility,legend

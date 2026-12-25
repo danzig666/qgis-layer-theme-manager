@@ -291,8 +291,37 @@ class ThemeEditDialog(QDialog):
         return True
 
     # ------------------------------------------------------------------ result
+    @staticmethod
+    def _ancestor_paths(item):
+        paths = []
+        parent = item.parent()
+        while parent is not None:
+            paths.append(parent.data(0, ROLE_GROUP_PATH))
+            parent = parent.parent()
+        return paths
+
+    def _edited_groups(self):
+        """Paths of the groups that are switched on in the edited theme."""
+        original = record_checked_groups(self.original_record)
+        index = layer_tree_index()
+        visible = theme_visible_layer_ids(self.original_record, index)
+        shown = {path for layer_id, ancestors in index if layer_id in visible for path in ancestors}
+        checked_groups = set()
+        for item in self.group_items:
+            path = item.data(0, ROLE_GROUP_PATH)
+            # A partially checked group must be switched on, otherwise its
+            # visible children would be hidden when the theme is applied.
+            if item.checkState(0) != UNCHECKED:
+                checked_groups.add(path)
+            # A group without visible layers is shown unticked even when it is
+            # switched on: leave it on unless the user unticked its layers.
+            elif item.childCount() and path not in shown and (original is None or path in original):
+                checked_groups.add(path)
+        return checked_groups
+
     def edited_record(self):
         old_records = record_by_layer_id(self.original_record)
+        checked_groups = self._edited_groups()
         record = QgsMapThemeCollection.MapThemeRecord()
         new_layer_records = []
         for item in self.layer_items:
@@ -302,9 +331,11 @@ class ThemeEditDialog(QDialog):
             old_record = old_records.get(layer.id())
             visible = self._item_effectively_checked(item)
             if not visible:
-                # Newer QGIS versions keep hidden layers (isVisible=False) to
-                # preserve their style; keep that information if present.
-                if old_record is not None and hasattr(old_record, "isVisible"):
+                # QGIS switches on every layer that has a record, so an unticked
+                # layer must be left out. Only a layer hidden by a switched-off
+                # group keeps its record, marked as not visible.
+                if (old_record is not None and hasattr(old_record, "isVisible")
+                        and any(path not in checked_groups for path in self._ancestor_paths(item))):
                     layer_record = clone_layer_record(old_record)
                     try:
                         layer_record.isVisible = False
@@ -324,12 +355,6 @@ class ThemeEditDialog(QDialog):
         record.setLayerRecords(new_layer_records)
 
         if hasattr(record, "setHasCheckedStateInfo"):
-            # A partially checked group must be switched on, otherwise its
-            # visible children would be hidden when the theme is applied.
-            checked_groups = set()
-            for item in self.group_items:
-                if item.checkState(0) != UNCHECKED:
-                    checked_groups.add(item.data(0, ROLE_GROUP_PATH))
             try:
                 record.setHasCheckedStateInfo(True)
                 record.setCheckedGroupNodes(checked_groups)
