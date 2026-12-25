@@ -1,6 +1,6 @@
 import os
 
-from qgis.core import QgsLayerTreeGroup, QgsLayerTreeLayer, QgsLayerTreeModel, QgsMapThemeCollection, QgsMessageLog, QgsProject, Qgis
+from qgis.core import QgsLayerTree, QgsLayerTreeGroup, QgsLayerTreeLayer, QgsLayerTreeModel, QgsMapThemeCollection, QgsMessageLog, QgsProject, Qgis
 
 
 LOG_TAG = "Layer Theme Manager"
@@ -127,6 +127,12 @@ def clone_record(record):
 
 def rename_theme(old_name, new_name, coll=None):
     coll = coll or collection()
+    if old_name == new_name:
+        return True
+    if not has_theme(old_name, coll):
+        raise ValueError("Theme '{0}' does not exist.".format(old_name))
+    if has_theme(new_name, coll):
+        raise ValueError("A theme named '{0}' already exists.".format(new_name))
     if hasattr(coll, "renameMapTheme"):
         try:
             if coll.renameMapTheme(old_name, new_name):
@@ -202,6 +208,29 @@ def current_state_record(iface):
         finally:
             model.deleteLater()
     return QgsMapThemeCollection.createThemeFromCurrentState(root, model)
+
+
+def new_layer_records(layer_ids):
+    """Records of layers that are to become visible, as QGIS's "Replace Theme" would store them.
+
+    QGIS stores the current style and the checked legend items of the visible layers
+    only, so the records are made from a temporary layer tree where these layers are
+    visible. Returns a dict of layer id -> record.
+    """
+    wanted = set(layer_ids)
+    root = QgsLayerTree()
+    for node in QgsProject.instance().layerTreeRoot().findLayers():
+        if node.layerId() in wanted and node.layer() is not None:
+            wanted.discard(node.layerId())
+            copy = node.clone()
+            copy.setItemVisibilityChecked(True)
+            root.addChildNode(copy)
+    model = QgsLayerTreeModel(root)
+    root.setParent(model)  # deleted together
+    try:
+        return record_by_layer_id(QgsMapThemeCollection.createThemeFromCurrentState(root, model))
+    finally:
+        model.deleteLater()
 
 
 def apply_theme_to_project(name, iface, coll=None):

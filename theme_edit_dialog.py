@@ -31,6 +31,7 @@ from .theme_utils import (
     clone_layer_record,
     current_visible_layer_ids,
     layer_tree_index,
+    new_layer_records,
     record_by_layer_id,
     record_checked_groups,
     theme_visible_layer_ids,
@@ -323,7 +324,9 @@ class ThemeEditDialog(QDialog):
         old_records = record_by_layer_id(self.original_record)
         checked_groups = self._edited_groups()
         record = QgsMapThemeCollection.MapThemeRecord()
-        new_layer_records = []
+        layer_records = []
+        shown = {item.data(0, ROLE_LAYER_ID) for item in self.layer_items if self._item_effectively_checked(item)}
+        ticked = new_layer_records(shown - set(old_records)) if shown - set(old_records) else {}
         for item in self.layer_items:
             layer = self.project.mapLayer(item.data(0, ROLE_LAYER_ID))
             if layer is None:
@@ -339,20 +342,20 @@ class ThemeEditDialog(QDialog):
                     layer_record = clone_layer_record(old_record)
                     try:
                         layer_record.isVisible = False
-                        new_layer_records.append(layer_record)
+                        layer_records.append(layer_record)
                     except Exception:
                         pass
                 continue
             if old_record is not None:
                 layer_record = clone_layer_record(old_record)
             else:
-                layer_record = QgsMapThemeCollection.MapThemeLayerRecord(layer)
+                layer_record = ticked.get(layer.id()) or QgsMapThemeCollection.MapThemeLayerRecord(layer)
             try:
                 layer_record.isVisible = True
             except Exception:
                 pass
-            new_layer_records.append(layer_record)
-        record.setLayerRecords(new_layer_records)
+            layer_records.append(layer_record)
+        record.setLayerRecords(layer_records)
 
         if hasattr(record, "setHasCheckedStateInfo"):
             try:
